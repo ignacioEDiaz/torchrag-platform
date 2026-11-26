@@ -1,0 +1,77 @@
+# Full local stack: API + N workers + Redis (queue) + MinIO (S3) + Qdrant (vectors).
+#   docker compose up --build
+#   docker compose up --scale worker=3     # scale ingestion horizontally
+
+x-app-env: &app-env
+  TORCHRAG_ENV: dev
+  TORCHRAG_EMBEDDING_BACKEND: ${TORCHRAG_EMBEDDING_BACKEND:-hf}
+  TORCHRAG_EMBEDDING_MODEL: ${TORCHRAG_EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+  TORCHRAG_VECTOR_BACKEND: qdrant
+  TORCHRAG_QDRANT_URL: http://qdrant:6333
+  TORCHRAG_STORAGE_BACKEND: s3
+  TORCHRAG_S3_ENDPOINT_URL: http://minio:9000
+  TORCHRAG_S3_BUCKET: torchrag-documents
+  TORCHRAG_QUEUE_BACKEND: redis
+  TORCHRAG_REDIS_URL: redis://redis:6379/0
+  TORCHRAG_LLM_BACKEND: ${TORCHRAG_LLM_BACKEND:-extractive}
+  TORCHRAG_ANTHROPIC_MODEL: ${TORCHRAG_ANTHROPIC_MODEL:-claude-opus-5-5}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+
+services:
+  api:
+    build: .
+    image: torchrag:latest
+    ports: ["8000:8000"]
+    environment: *app-env
+    volumes: [hf-cache:/home/app/.cache/huggingface]
+    depends_on:
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      qdrant: { condition: service_started }
+    restart: unless-stopped
+
+  worker:
+    image: torchrag:latest
+    command: ["python", "-m", "torchrag.worker"]
+    environment: *app-env
+    volumes: [hf-cache:/home/app/.cache/huggingface]
+    healthcheck: { disable: true }
+    depends_on:
+      api: { condition: service_started }  # api builds the image
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports: ["9000:9000", "9001:9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes: [minio-data:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports: ["6333:6333"]
+    volumes: [qdrant-data:/qdrant/storage]
+
+volumes:
+  hf-cache:
+  redis-data:
+  minio-data:
+  qdrant-data:

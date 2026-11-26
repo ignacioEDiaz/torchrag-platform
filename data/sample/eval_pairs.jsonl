@@ -1,0 +1,6 @@
+{"query": "where do raw documents live", "positive": "Raw files are kept in an S3 compatible bucket."}
+{"query": "which queue is used for jobs", "positive": "Ingestion jobs go through a Redis queue consumed by RQ workers."}
+{"query": "what index does the vector database use", "positive": "Qdrant uses an HNSW index for approximate nearest neighbour search."}
+{"query": "how are metrics exposed", "positive": "Metrics are exposed in Prometheus format on the /metrics endpoint."}
+{"query": "does the api block during ingestion", "positive": "No, the API answers 202 immediately and processing happens in background workers."}
+{"query": "how is relevance refined", "positive": "A cross-encoder re-ranks the retrieved candidates."}

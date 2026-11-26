@@ -1,0 +1,96 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "torchrag"
+version = "0.1.0"
+description = "Cloud-native Retrieval-Augmented Generation platform built on PyTorch: async ingestion pipeline, vector search, LLM answers with citations."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Ignacio Diaz" }]
+keywords = ["pytorch", "rag", "llm", "fastapi", "qdrant", "redis", "mlops", "data-engineering"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Framework :: FastAPI",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "torch>=2.3",
+  "numpy>=1.26",
+  "transformers>=4.56",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "python-multipart>=0.0.9",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "qdrant-client>=1.12",
+  "redis>=5.0",
+  "rq>=1.16",
+  "boto3>=1.34",
+  "pypdf>=4.2",
+  "structlog>=24.1",
+  "prometheus-client>=0.20",
+  "anthropic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2",
+  "pytest-cov>=5.0",
+  "httpx>=0.27",
+  "fakeredis>=2.23",
+  "ruff>=0.6",
+  "mypy>=1.10",
+  "pre-commit>=3.7",
+]
+
+[project.scripts]
+torchrag-worker = "torchrag.worker:main"
+torchrag-finetune = "torchrag.training.finetune:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/torchrag"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF", "N", "S", "PT", "RET"]
+ignore = ["S101", "B008", "RUF012", "N812"]  # N812: `import torch.nn.functional as F` is idiomatic
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "N802"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.11"
+packages = ["torchrag"]
+mypy_path = "src"
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*", "rq.*", "transformers.*", "pypdf.*", "fakeredis.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -m 'not slow'"
+markers = ["slow: tests that download models (deselect with -m 'not slow')"]
+
+[tool.coverage.run]
+source = ["torchrag"]
+omit = ["src/torchrag/worker.py", "src/torchrag/training/finetune.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

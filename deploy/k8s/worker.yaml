@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: torchrag-worker
+  labels: { app.kubernetes.io/name: torchrag-worker, app.kubernetes.io/part-of: torchrag }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: torchrag-worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: torchrag-worker }
+    spec:
+      serviceAccountName: torchrag
+      terminationGracePeriodSeconds: 120  # let RQ finish the current job (warm shutdown)
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000 }
+      containers:
+        - name: worker
+          image: ghcr.io/ignacioediaz/torchrag:latest
+          command: ["python", "-m", "torchrag.worker"]
+          envFrom:
+            - configMapRef: { name: torchrag-config }
+            - secretRef: { name: torchrag-secrets }
+          resources:
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { memory: 4Gi }
+            # For GPU nodes: build the image with CUDA wheels and add
+            #   limits: { nvidia.com/gpu: 1 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: hf-cache, mountPath: /home/app/.cache/huggingface }
+      volumes:
+        - name: hf-cache
+          emptyDir: {}
+# Queue-depth autoscaling: pair with KEDA's redis-list scaler on "rq:queue:ingestion".
